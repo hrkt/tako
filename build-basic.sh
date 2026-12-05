@@ -24,7 +24,9 @@
 #   header.s          KOSABA のとき先頭に jmp COLD_START
 #                     (入口 = $A000 に固定する)
 #   iscntc.s          KOSABA のとき osi_iscntc.s を使う
-#   init.s            バナーに "TAKO 6502 BASIC" を出す
+#   init.s            バナーは OSI の元の文面
+#                     "OSI 6502 BASIC" のまま出す
+#                     (TAKO 名乗りは 2026-12-05 に撤回)
 set -e
 cd "$(dirname "$0")"
 
@@ -112,7 +114,7 @@ patch("init.s",
         .byte   "OSI 6502 BASIC VERSION 1.0 REV 3.2"
   .endif
   .ifdef KOSABA
-        .byte   "TAKO 6502 BASIC VERSION 1.0 REV 3.2"
+        .byte   "OSI 6502 BASIC VERSION 1.0 REV 3.2"
   .endif
 """)
 print("build-basic: kosaba target patched in")

@@ -557,3 +557,25 @@ tako の変更は recv のコード経路に触れていない。
   環境要因。なお AW の INPUT 照合は当初 '? 42' の
   ひとかたまりで書いたが、プロンプトとエコーの間に
   tick 行が割り込むと割れるため '42' 単体に直した
+
+## 追補 (2026-12-05): バナーを OSI の元の文面に戻した
+
+- 起動バナーの `TAKO 6502 BASIC VERSION 1.0 REV 3.2` は
+  ユーザーの判断で「かえってダサい」として撤回し、
+  msbasic の OSI ターゲットの元の文面
+  `OSI 6502 BASIC VERSION 1.0 REV 3.2` に戻した
+- 変更は build-basic.sh の init.s パッチ (KOSABA 用の
+  .byte 文字列) のみ。KOSABA ターゲット自体や他の
+  挙動は変えていない。文字列が 1 バイト短くなるため
+  basic.bin は 7,863 バイトになった
+- 照合側も追随した: test.sh シナリオ AW の期待文字列、
+  ホスト検証 (test_host_echo.py) にバナーの照合を追加。
+  本メモの過去の実装記録に出てくる `TAKO 6502 BASIC`
+  の表記は、当時の記録としてそのまま残す
+- 検証結果: ホスト対話でバナーが
+  `OSI 6502 BASIC VERSION 1.0 REV 3.2` になり、PRINT /
+  FOR / INPUT とエコーが従来どおり (test_host_echo.py
+  9 項目と LOAD/SAVE 回帰 10 項目が全 PASS)。KosabaOS の
+  test.sh 全体は 49 PASS / 1 FAIL / 0 SKIP で AW・AX
+  とも PASS (FAIL は AL の recv 転送停滞で、従来からの
+  既知の環境要因)
