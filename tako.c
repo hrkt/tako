@@ -21,7 +21,8 @@
  *   load アドレスへ読み込むだけ (書き込みも素通し。
  *   BASIC は ROM 領域へ書かない前提の割り切り)
  *   モニタコール (msbasic OSI 系の番地をそのまま使う):
- *     $FFEB MONRDKEY  1文字入力 (エコーなし。BS/DEL は下記)
+ *     $FFEB MONRDKEY  1文字入力 (印字可能文字はトラップ側が
+ *                     エコーする。下記の「エコーの契約」参照)
  *     $FFEE MONCOUT   1文字出力
  *     $FFF1 MONISCNTC Ctrl-C 判定 (C=1 かつ A=3 で「押された」)
  *     $FFF4 LOAD      ファイルからプログラムを読み込む
@@ -35,6 +36,16 @@
  *   LOAD 後は VARTAB/ARYTAB ($7D)/STREND ($7F) を読み
  *   込み終端に合わせる。名前は FAT の 8.3 に合わせ、
  *   最後の '/' より後ろだけ大文字化する
+ *   エコーの契約: msbasic の INLIN は受けた文字を格納
+ *   するだけで印字可能文字をエコーせず (L2420 の OUTDO
+ *   は rubout と '@' 専用)、INPUT 文も MONRDKEY を直接
+ *   呼ぶだけ。つまり契約は「MONRDKEY 側がエコーする」
+ *   (当時のモニタ ROM の流儀) で、RDKEY トラップが
+ *   印字可能文字 ($20-$7E) をエコーしてから返す。CR は
+ *   エコーしない: INLIN が CR を受けると CRDO で CRLF
+ *   を MONCOUT へ出すため、二重に出すと空行が増える
+ *   (2026-12-05、出力バイト列で実測して確定)。制御文字
+ *   (Ctrl-C 等) と ESC (終了キー) もエコーしない
  *   BS/DEL の演出: BASIC 本体には消去文字 '_' ($5F) を
  *   渡して INLIN にバッファの 1 文字を消させ、端末へは
  *   トラップ側 (入力文脈) から BS・空白・BS を出して
@@ -824,7 +835,10 @@ int32 mon_trap(int32 *st)
              * COUT 側では '_' を翻訳しないので、PRINT
              * の '_' は化けない。行が空 (R_LINEPOS=0)
              * のときは演出を出さない (プロンプトを
-             * 消してしまうため) */
+             * 消してしまうため)。なお kosaba ターゲット
+             * では OSI が未定義で、L2420 の OUTDO は
+             * コンパイルされない (OSI のときだけ有効)
+             * ので、演出が二重になることはない */
             if (st[R_LINEPOS] > 0) {
                 port_putc(8);
                 port_putc(32);
@@ -833,13 +847,26 @@ int32 mon_trap(int32 *st)
             }
             c = 95;
         } else if (c == 13) {
+            /* CR はエコーしない。INLIN が CR を受けると
+             * L29B9 → CRDO が CRLF を MONCOUT へ出すので、
+             * ここでも出すと Enter のたびに空行が増える */
             st[R_LINEPOS] = 0;
         } else if (c == 64) {
-            /* '@' は INLIN が行全体を取り消す */
+            /* '@' は印字可能文字としてエコーする。
+             * 行全体の取り消しは INLIN (L2423) の仕事で、
+             * 取り消し後の改行も CRDO が出す */
+            port_putc(c);
             st[R_LINEPOS] = 0;
-        } else if (c >= 32 && c < 125) {
+        } else if (c >= 32 && c <= 126) {
+            /* 印字可能文字のエコー (契約はヘッダ参照)。
+             * INLIN の行入力でも INPUT / GET でも、入力は
+             * すべてこの RDKEY を通るので一様に効く */
+            port_putc(c);
             st[R_LINEPOS] = st[R_LINEPOS] + 1;
         }
+        /* 制御文字 (Ctrl-C = 3 等) はエコーしない。端末に
+         * 出しても見えないバイトで、INLIN も $20 未満を
+         * 捨てる契約。Ctrl-C の検出は ISCNTC 側の仕事 */
         st[R_A] = c;
         do_rts(st);
         return 1;
