@@ -46,6 +46,15 @@
  *   を MONCOUT へ出すため、二重に出すと空行が増える
  *   (2026-12-05、出力バイト列で実測して確定)。制御文字
  *   (Ctrl-C 等) と ESC (終了キー) もエコーしない
+ *   改行の契約: msbasic の CRDO は改行を CRLF_1=CR と
+ *   CRLF_2=LF の 2 回の MONCOUT 呼び出しで送る。一方
+ *   tako の MONCOUT は CR を受けたら端末向けに CRLF を
+ *   出す (CR 単独でも 1 改行になるように)。このままだと
+ *   CRDO のたびに CRLF+LF になり、端末で空行になる
+ *   (2026-12-06、実バイト列 \r\n\n で実測)。そこで
+ *   MONCOUT は「直前に CR を出した」こと (R_CRPEND) を
+ *   覚え、続く LF を 1 回だけ畳む。CRDO を 2 回続ける
+ *   意図的な空行は CRLF が 2 回出てそのまま残る
  *   BS/DEL の演出: BASIC 本体には消去文字 '_' ($5F) を
  *   渡して INLIN にバッファの 1 文字を消させ、端末へは
  *   トラップ側 (入力文脈) から BS・空白・BS を出して
@@ -105,6 +114,7 @@ typedef long long int64;
 #define R_INBUF 7
 #define R_STEPS 8
 #define R_LINEPOS 11
+#define R_CRPEND 12
 
 /* フラグ (P レジスタのビット) */
 #define F_C 1
@@ -807,10 +817,28 @@ int32 mon_trap(int32 *st)
     pc = st[R_PC];
     if (pc == MON_COUT) {
         c = st[R_A];
-        if (c == 13) {
+        if (c == 10) {
+            /* LF: 直前に CR を出していたら、その CR で
+             * 既に CRLF を出しているので、この LF は
+             * 畳む (CRDO の CRLF_2 対策。改行の契約は
+             * ヘッダ参照)。素の LF 単独はそのまま出す */
+            if (st[R_CRPEND]) {
+                st[R_CRPEND] = 0;
+            } else {
+                port_putc(c);
+            }
+        } else if (c == 13) {
+            /* CR: 端末向けには CRLF として出し、続く
+             * LF を畳めるよう印を立てる。CR が続く場合
+             * (意図的な空行) はその都度 CRLF が出る */
             port_putc(13);
             port_putc(10);
+            st[R_CRPEND] = 1;
         } else {
+            /* CR でも LF でもない文字が来たら印は消す
+             * (文字列中の CR の直後が LF でない場合に、
+             * 離れた場所の LF を誤って畳まないため) */
+            st[R_CRPEND] = 0;
             port_putc(c);
         }
         do_rts(st);
